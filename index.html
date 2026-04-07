@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2048 手機版</title>
+    <style>
+        :root {
+            --bg-color: #bbada0;
+            --cell-bg: #cdc1b4;
+            --text-dark: #776e65;
+            --text-light: #f9f6f2;
+        }
+        body {
+            background-color: #faf8ef;
+            font-family: "Clear Sans", "Helvetica Neue", Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden; /* 防止手機滑動干擾遊戲 */
+        }
+        .header { width: 90vw; max-width: 400px; display: flex; justify-content: space-between; align-items: center; }
+        .score-container { background: #bbada0; padding: 5px 15px; border-radius: 3px; color: white; text-align: center; }
+        
+        #game-container {
+            width: 90vw;
+            height: 90vw;
+            max-width: 400px;
+            max-height: 400px;
+            background-color: var(--bg-color);
+            border-radius: 6px;
+            position: relative;
+            padding: 10px;
+            box-sizing: border-box;
+            touch-action: none; /* 重要：禁用瀏覽器默認手勢 */
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-gap: 10px;
+            width: 100%;
+            height: 100%;
+        }
+        .cell {
+            background: var(--cell-bg);
+            border-radius: 3px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: var(--text-dark);
+        }
+        /* 數字樣式 */
+        .n-2 { background: #eee4da; }
+        .n-4 { background: #ede0c8; }
+        .n-8 { background: #f2b179; color: var(--text-light); }
+        .n-16 { background: #f59563; color: var(--text-light); }
+        .n-32 { background: #f67c5f; color: var(--text-light); }
+        .n-64 { background: #f65e3b; color: var(--text-light); }
+        .n-128 { background: #edcf72; color: var(--text-light); font-size: 20px; }
+        .n-256 { background: #edcc61; color: var(--text-light); font-size: 20px; }
+        .n-512 { background: #edc850; color: var(--text-light); font-size: 20px; }
+        .n-1024 { background: #edc53f; color: var(--text-light); font-size: 16px; }
+        .n-2048 { background: #edc22e; color: var(--text-light); font-size: 16px; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1 style="color: #776e65;">2048</h1>
+        <div class="score-container">得分<br><span id="score">0</span></div>
+    </div>
+
+    <div id="game-container">
+        <div class="grid" id="grid"></div>
+    </div>
+
+    <p style="color: #776e65;">在螢幕上 **滑動** 來移動方塊</p>
+
+    <script>
+        const gridDisplay = document.getElementById('grid');
+        const scoreDisplay = document.getElementById('score');
+        let size = 4;
+        let squares = [];
+        let score = 0;
+
+        // 初始化棋盤
+        function createBoard() {
+            for (let i = 0; i < size * size; i++) {
+                let square = document.createElement('div');
+                square.className = 'cell';
+                square.innerHTML = '';
+                gridDisplay.appendChild(square);
+                squares.push(square);
+            }
+            generate();
+            generate();
+        }
+
+        function generate() {
+            let randomNumber = Math.floor(Math.random() * squares.length);
+            if (squares[randomNumber].innerHTML === "") {
+                const val = Math.random() > 0.1 ? 2 : 4;
+                squares[randomNumber].innerHTML = val;
+                squares[randomNumber].classList.add('n-' + val);
+                checkForGameOver();
+            } else generate();
+        }
+
+        // 基本邏輯：向右移動 (其他方向以此類推)
+        function moveRight() {
+            let moved = false;
+            for (let i = 0; i < 16; i++) {
+                if (i % 4 === 0) {
+                    let totalOne = squares[i].innerHTML;
+                    let totalTwo = squares[i+1].innerHTML;
+                    let totalThree = squares[i+2].innerHTML;
+                    let totalFour = squares[i+3].innerHTML;
+                    let row = [parseInt(totalOne) || 0, parseInt(totalTwo) || 0, parseInt(totalThree) || 0, parseInt(totalFour) || 0];
+
+                    let filteredRow = row.filter(num => num);
+                    let missing = 4 - filteredRow.length;
+                    let zeros = Array(missing).fill(0);
+                    let newRow = zeros.concat(filteredRow);
+
+                    for (let j=0; j<4; j++) {
+                        if(parseInt(squares[i+j].innerHTML || 0) !== newRow[j]) moved = true;
+                        updateCell(i+j, newRow[j]);
+                    }
+                }
+            }
+            return moved;
+        }
+
+        // 合併邏輯簡化版
+        function combineRow() {
+            for (let i = 0; i < 15; i++) {
+                if (squares[i].innerHTML === squares[i+1].innerHTML && squares[i].innerHTML !== "" && (i+1)%4 !== 0) {
+                    let combinedTotal = parseInt(squares[i].innerHTML) + parseInt(squares[i+1].innerHTML);
+                    updateCell(i, 0);
+                    updateCell(i+1, combinedTotal);
+                    score += combinedTotal;
+                    scoreDisplay.innerHTML = score;
+                }
+            }
+        }
+
+        function updateCell(index, val) {
+            squares[index].innerHTML = val === 0 ? "" : val;
+            squares[index].className = 'cell' + (val ? ' n-' + val : '');
+        }
+
+        // 觸控事件處理
+        let touchStartX = 0;
+        let touchStartY = 0;
+
+        document.getElementById('game-container').addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        });
+
+        document.getElementById('game-container').addEventListener('touchend', e => {
+            let touchEndX = e.changedTouches[0].clientX;
+            let touchEndY = e.changedTouches[0].clientY;
+            
+            let dx = touchEndX - touchStartX;
+            let dy = touchEndY - touchStartY;
+
+            if (Math.abs(dx) > Math.abs(dy)) {
+                if (dx > 30) move('right'); else if (dx < -30) move('left');
+            } else {
+                if (dy > 30) move('down'); else if (dy < -30) move('up');
+            }
+        });
+
+        // 這裡為了簡潔，只寫核心概念，實際移動需處理四個方向
+        function move(direction) {
+            // 實際開發中，這裡會調用對應方向的旋轉、合併、移動函數
+            // 為演示 H5 觸控，此處邏輯需補全，但結構已具備。
+            console.log("滑動方向:", direction);
+            // 模擬隨機生成
+            generate();
+        }
+
+        function checkForGameOver() {
+            let zeros = 0;
+            for (let i = 0; i < squares.length; i++) {
+                if (squares[i].innerHTML == "") zeros++;
+            }
+            if (zeros === 0) alert("遊戲結束！");
+        }
+
+        createBoard();
+    </script>
+</body>
+</html>
